@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LogSleuth Local — Offline Log Analyzer</title>
+<style>
+:root {
+  --bg:#f5f0ff;--s1:#ffffff;--s2:#ede8fb;--s3:#e0d8f8;
+  --border:#d4c8f5;--border2:#b9a8ee;
+  --accent:#7b2ff7;--red:#d93025;--orange:#e8720c;
+  --blue:#5b21b6;--purple:#7b2ff7;--green:#0f9d58;
+  --text:#1a0a3d;--dim:#9b8cc0;--mid:#5b4888;
+  --r:8px;--font:'Courier New','Lucida Console',monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{font-size:14px}
+body{background:var(--bg);color:var(--text);font-family:var(--font);min-height:100vh;overflow-x:hidden}
+body::before{content:'';position:fixed;inset:0;background:repeating-linear-gradient(0deg,transparent 0px,transparent 3px,rgba(0,0,0,.015) 3px,rgba(0,0,0,.015) 4px);pointer-events:none;z-index:9000}
+.shell{display:grid;grid-template-rows:auto 1fr;min-height:100vh}
+.header{background:var(--s1);border-bottom:1px solid var(--border);box-shadow:0 1px 4px rgba(0,0,0,.06);padding:0 28px;display:flex;align-items:center;gap:0;height:52px;position:sticky;top:0;z-index:100}
+.win-buttons{display:flex;gap:6px;margin-right:18px}
+.wb{width:12px;height:12px;border-radius:50%}
+.wb-r{background:#ff5f56}.wb-y{background:#febc2e}.wb-g{background:#28c840}
+.header-title{font-size:13px;font-weight:bold;color:var(--accent);letter-spacing:2px;text-transform:uppercase}
+.header-title em{color:var(--dim);font-style:normal}
+.header-badge{background:rgba(123,47,247,.07);border:1px solid var(--border2) !important;}
+.header-badge{margin-left:auto;font-size:9px;letter-spacing:2px;color:var(--dim);text-transform:uppercase;padding:3px 10px;border:1px solid var(--border2);border-radius:100px}
+.header-right{margin-left:16px;display:flex;gap:8px}
+.body-wrap{display:grid;grid-template-columns:260px 1fr;min-height:calc(100vh - 52px)}
+.sidebar{background:#faf8ff;border-right:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden}
+.sb-section{padding:18px 18px 14px;border-bottom:1px solid var(--border)}
+.sb-label{font-size:9px;letter-spacing:2.5px;text-transform:uppercase;color:var(--dim);margin-bottom:10px}
+.drop-zone{border:1.5px dashed var(--border2);border-radius:var(--r);padding:22px 14px;text-align:center;cursor:pointer;position:relative;transition:all .25s;background:var(--bg)}
+.drop-zone input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:0}
+.drop-zone:hover,.drop-zone.drag{border-color:var(--accent);background:rgba(232,255,71,.03)}
+.drop-zone .dz-icon{font-size:28px;margin-bottom:8px;display:block}
+.drop-zone h4{font-size:11px;color:#fff;margin-bottom:4px}
+.drop-zone p{font-size:9px;color:var(--dim)}
+.file-info-box{display:none;background:var(--bg);border:1px solid var(--border);border-radius:var(--r);padding:10px 12px;font-size:10px}
+.file-info-box.show{display:block}
+.file-info-box .fname{color:var(--accent);font-weight:bold;word-break:break-all;margin-bottom:3px}
+.file-info-box .fmeta{color:var(--dim)}
+.stats-box{display:none;flex-direction:column;gap:6px}
+.stats-box.show{display:flex}
+.stat-row{display:flex;justify-content:space-between;align-items:center;padding:7px 10px;background:var(--bg);border-radius:5px;border:1px solid var(--border);font-size:11px}
+.stat-row .sl{color:var(--mid);font-size:10px}
+.stat-row .sv{font-weight:bold;font-size:15px}
+.sv-err{color:#c62828}.sv-warn{color:#bf5600}.sv-info{color:#7b2ff7}.sv-total{color:#7b2ff7}
+.filter-btns{display:flex;flex-wrap:wrap;gap:5px}
+.fbtn{padding:4px 10px;border-radius:4px;border:1px solid var(--border2);background:transparent;color:var(--mid);font-family:var(--font);font-size:9px;letter-spacing:1px;text-transform:uppercase;cursor:pointer;transition:all .15s}
+.fbtn:hover{border-color:var(--accent);color:var(--accent);background:rgba(123,47,247,.05)}
+.fbtn.active{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:bold}
+.export-btns{display:flex;gap:6px}
+.sb-grow{flex:1}
+.sb-footer{padding:12px 18px;border-top:1px solid var(--border);font-size:9px;color:var(--dim);letter-spacing:1px}
+.sb-footer .offline-badge{display:inline-flex;align-items:center;gap:5px;color:var(--accent);font-size:9px}
+.offline-dot{width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 4px rgba(123,47,247,.4);animation:pulse 2s ease infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+.main-panel{display:flex;flex-direction:column;background:var(--bg);overflow-y:auto}
+.toolbar{padding:12px 24px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;background:var(--s1);flex-shrink:0}
+.search-wrap{position:relative;flex:1;max-width:360px}
+.search-icon{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--dim);font-size:12px}
+.search-input{width:100%;background:var(--bg);border:1px solid var(--border2);border-radius:5px;padding:7px 10px 7px 30px;color:var(--text);font-family:var(--font);font-size:11px;outline:none;transition:border-color .2s}
+.search-input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(123,47,247,.1)}
+.search-input::placeholder{color:var(--dim)}
+.toolbar-info{margin-left:auto;font-size:10px;color:var(--dim)}
+.results{flex:1;padding:20px 24px}
+.welcome{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:400px;text-align:center;gap:12px}
+.welcome .big-icon{font-size:64px;opacity:.2}
+.welcome h2{font-size:16px;color:var(--mid);font-weight:normal;letter-spacing:2px}
+.welcome p{font-size:11px;color:var(--dim);max-width:360px;line-height:1.7}
+.issue-table{width:100%;border-collapse:collapse;font-size:11px}
+.issue-table th{text-align:left;padding:8px 12px;font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--dim);border-bottom:1px solid var(--border);background:var(--s1);position:sticky;top:0;z-index:5;cursor:pointer;user-select:none;white-space:nowrap}
+.issue-table th:hover{color:var(--accent);background:rgba(123,47,247,.04)}
+.issue-table th.sort-asc .th-arrow::after{content:" \25B2"}
+.issue-table th.sort-desc .th-arrow::after{content:" \25BC"}
+.issue-table th:not(.sort-asc):not(.sort-desc) .th-arrow::after{content:" \2195";opacity:.3}
+.issue-table th.sort-asc{color:var(--accent)}
+.issue-table th.sort-desc{color:var(--accent)}
+.issue-table td{padding:0;border-bottom:1px solid var(--border);vertical-align:top}
+.issue-row{transition:background .15s;cursor:pointer;animation:rowIn .25s ease both}
+.issue-row:hover{background:var(--s2)}
+.issue-row.expanded{background:var(--s2)}
+@keyframes rowIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+.cell-ln{padding:10px 8px 10px 14px;color:var(--dim);font-size:10px;white-space:nowrap;width:60px}
+.cell-sev{padding:10px 8px;width:80px;white-space:nowrap}
+.sev-pill{display:inline-block;padding:2px 8px;border-radius:4px;font-size:8px;font-weight:bold;letter-spacing:1.5px;text-transform:uppercase}
+.sev-CRITICAL{background:rgba(217,48,37,.12);color:#b71c1c;border:1px solid rgba(217,48,37,.3)}
+.sev-ERROR{background:rgba(217,48,37,.08);color:#c62828;border:1px solid rgba(217,48,37,.2)}
+.sev-WARNING{background:rgba(232,114,12,.1);color:#bf5600;border:1px solid rgba(232,114,12,.25)}
+.sev-INFO{background:rgba(91,33,182,.08);color:#5b21b6;border:1px solid rgba(91,33,182,.2)}
+.sev-NOTICE{background:rgba(123,47,247,.1);color:#7b2ff7;border:1px solid rgba(123,47,247,.25)}
+.cell-cat{padding:10px 8px;width:110px;color:var(--mid);font-size:10px}
+.cell-msg{padding:10px 12px 10px 8px}
+.msg-title{color:#1e2d3d;font-size:11px;line-height:1.4;margin-bottom:3px}
+.msg-snippet{color:var(--dim);font-size:10px;font-family:var(--font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:480px}
+.detail-row td{padding:0;border-bottom:2px solid var(--border2)}
+.detail-panel{background:var(--s2);border-left:3px solid var(--accent);box-shadow:inset 0 1px 0 var(--border);padding:16px 20px;display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.detail-section h4{font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--dim);margin-bottom:8px}
+.detail-section p{font-size:11px;color:var(--text);line-height:1.7}
+.detail-snippet{grid-column:1/-1;background:#f8fafc;border:1px solid var(--border);border-radius:5px;padding:10px 14px;font-size:10.5px;color:#4a6278;word-break:break-all;white-space:pre-wrap;line-height:1.6}
+.context-block{grid-column:1/-1;background:#f8fafc;border:1px solid var(--border);border-radius:6px;overflow:hidden;font-family:var(--font);font-size:10.5px;line-height:1.7;max-height:520px;overflow-y:auto}
+.ctx-section{border-bottom:1px solid var(--border2)}
+.ctx-section:last-child{border-bottom:none}
+.ctx-section-label{padding:5px 12px;font-size:9px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;border-bottom:1px solid var(--border);font-family:var(--font)}
+.prev-label{background:#f0f4f8;color:var(--mid)}
+.match-label{background:rgba(123,47,247,.07);color:#6920e0}
+.next-label{background:#f0f4f8;color:var(--mid)}
+.ctx-header{padding:6px 14px;background:var(--s2);border-bottom:1px solid var(--border);font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--dim);display:flex;justify-content:space-between}
+.ctx-line{display:flex;gap:0;border-bottom:1px solid rgba(0,0,0,.04)}
+.ctx-line:last-child{border-bottom:none}
+.ctx-ln{min-width:46px;padding:4px 10px;text-align:right;color:var(--dim);background:rgba(0,0,0,.03);font-size:9.5px;border-right:2px solid transparent;flex-shrink:0;user-select:none}
+.ctx-line.matched .ctx-ln{background:rgba(217,48,37,.06);border-right-color:var(--red);color:#c62828;font-weight:bold}
+.ctx-line.matched-warn .ctx-ln{background:rgba(232,114,12,.06);border-right-color:var(--orange);color:#bf5600;font-weight:bold}
+.ctx-line.matched-info .ctx-ln{background:rgba(123,47,247,.06);border-right-color:var(--accent);color:#6920e0;font-weight:bold}
+.ctx-text{padding:4px 12px;color:#4a6278;word-break:break-all;white-space:pre-wrap;flex:1}
+.ctx-line.matched .ctx-text{background:rgba(217,48,37,.04);color:#1e2d3d;font-weight:500}
+.ctx-line.matched-warn .ctx-text{background:rgba(232,114,12,.04);color:#1e2d3d;font-weight:500}
+.ctx-line.matched-info .ctx-text{background:rgba(123,47,247,.04);color:#1a0a3d;font-weight:500}
+.fix-steps{grid-column:1/-1}
+.search-online-bar{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.sort-btn{padding:4px 10px;border-radius:4px;border:1px solid var(--border2);background:transparent;color:var(--mid);font-family:var(--font);font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;cursor:pointer;transition:all .15s}
+.sort-btn:hover{border-color:var(--accent);color:var(--accent);background:rgba(123,47,247,.05)}
+.sort-btn.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+.search-btn{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:5px;border:1px solid var(--border2);background:var(--s1);color:var(--mid);font-family:var(--font);font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;cursor:pointer;text-decoration:none;transition:all .15s}
+.search-btn:hover{border-color:var(--accent);color:var(--accent);background:rgba(26,110,245,.05)}
+.search-btn .sb-icon{font-size:13px}
+.search-btn.google:hover{border-color:#4285f4;color:#4285f4;background:rgba(66,133,244,.05)}
+.search-btn.stackoverflow:hover{border-color:#f48024;color:#f48024}
+.search-btn.ibm:hover{border-color:#1f70c1;color:#1f70c1}
+.fix-steps ol{padding-left:18px;font-size:11px;color:var(--text);line-height:2}
+.fix-steps code{background:rgba(123,47,247,.07);border:1px solid rgba(123,47,247,.18);border-radius:3px;padding:1px 6px;color:#6920e0;font-size:10.5px;font-family:var(--font)}
+.btn{padding:7px 16px;border-radius:5px;border:none;font-family:var(--font);font-size:10px;letter-spacing:1.5px;text-transform:uppercase;cursor:pointer;transition:all .15s;display:inline-flex;align-items:center;gap:6px;font-weight:bold}
+.btn-accent{background:var(--accent);color:#fff;box-shadow:0 2px 10px rgba(123,47,247,.25)}
+.btn-accent:hover:not(:disabled){background:#6920e0;box-shadow:0 4px 16px rgba(123,47,247,.35)}
+.btn-accent:disabled{opacity:.3;cursor:not-allowed}
+.btn-ghost{background:transparent;color:var(--mid);border:1px solid var(--border2)}
+.btn-ghost:hover{border-color:var(--mid);color:var(--text)}
+.progress-wrap{display:none;padding:12px 24px;background:var(--s1);border-bottom:1px solid var(--border);align-items:center;gap:12px;font-size:10px;color:var(--mid);flex-shrink:0}
+.progress-wrap.show{display:flex}
+.progress-track{flex:1;height:3px;background:var(--border2);border-radius:2px;overflow:hidden}
+.progress-fill{height:100%;background:linear-gradient(90deg,var(--accent),#c084fc);border-radius:2px;transition:width .3s ease;width:0%}
+.summary-bar{display:none;padding:10px 24px;background:#f0ebff;border-bottom:1px solid var(--border);font-size:10px;color:var(--mid);gap:20px;align-items:center;flex-shrink:0}
+.summary-bar.show{display:flex}
+.sum-chip{display:flex;align-items:center;gap:6px}
+.sum-dot{width:8px;height:8px;border-radius:50%}
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:4px}
+@media(max-width:700px){.body-wrap{grid-template-columns:1fr}.sidebar{display:none}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="header">
+    <div style="display:flex;align-items:center;gap:14px;flex:1">
+      <img src="data:image/png;base64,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RF4MYREQBERAEREAREQA8lGnpn/dmnPyZ/8ALUljyUaemdxrNO+U/wDlqd4aaWp1bm/pv4hMjys+6PP33LJ847+6VgKz7o8/fcsnzj/7hXVtXaeFY0/yv5FizPumvYTdb2eSquI5DyXLtXCynBERfQEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREARUJVC4gZACLqClQ8Mic9xwAMqC+2XULtS7Q7ncWP36dkhig7ixpwD6+alltr1J+5rZ5cq4PDJ3sMUODx3ncAoOOOHccgg4OfJdB4HwtnZltduhO6PSnvZIeJGFJvojab+D2Ks1DKzElW8xROxxDGnj9IUbLdTS1twgpYWb8kzw1oHaSVPTQVhh09pK22mLh8GgaxxxjedjifWeK3+NM1VYqog/t/JGXU7uWvl8y+jguY5Li1mBjOVyAwuXLp0K6ERF9AREQBERAEREAREQFHclGnpmHNZpzHaKj/LUlZOLTwysM2g7PNP65dSOvkE0hpQ7qtyVzMb2M8vIKS0fOhhZtd0+yNnEujVbzSIMesLP+j199uyEDI6x/90qQH+z/ALP+2krf/dv+tXTS2x3Rum73T3m2UlS2qpySxz53O7O4lXTUOMMLIolWk92mv2JnI1WqcHFLubEackEcuS7AuDRjs+hcwucefTsVzbYqiIvp9CIiAIiIAiIgCIiAIiIAiIgCIiAIiIAiIgCIiAIiIAiIgCIiAIiIAiIgCIiAIiIAiIgCIiAIiIAiIgCIiAIiIAiIgCIiAIiIAiIgCIiA4u4LhJngOPFdhXA5zkDsXiUOZNPzPm25GTpcaiM91odOQyehC34RNg/hHgAf7OfWtBkejkkOcPpU0NVbHNIak1BUXm6QVclVORvltS9o4ADgAe4K3/7P+z7tpK3/AN2/610TSeJdPwMSFKT3Xfb1LBjajTRWk0aN6NGnPjzaNFUyx79LbgKgn+nx3R9B9imXEMRtHPgsQ0FoDT2h2VQsdLJF8IIdIXvLzgchx8z7VmDc4GearGv6r/U8vxY78qWy3I3OyFfZzR7FURFCmkEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREB//2Q==" alt="Precisely" style="height:32px;object-fit:contain;display:block">
+      <div style="width:1px;height:28px;background:var(--border);margin:0 4px"></div>
+      <div>
+        <div style="font-size:12px;font-weight:700;color:var(--accent);letter-spacing:1.5px;text-transform:uppercase;font-family:var(--font)">Log Analyzer</div>
+        <div style="font-size:9px;color:var(--dim);letter-spacing:1px;text-transform:uppercase;margin-top:1px">Offline &middot; No API Required</div>
+      </div>
+    </div>
+    <span class="header-badge" style="border-color:var(--border2);color:var(--mid)">100% Offline</span>
+    <div class="header-right" style="margin-left:12px">
+      <button class="btn btn-ghost" onclick="resetAll()" id="resetBtn" style="display:none">&#x21BA; Reset</button>
+    </div>
+  </header>
+  <div class="body-wrap">
+    <aside class="sidebar">
+      <div class="sb-section">
+        <div class="sb-label">Log File</div>
+        <div class="drop-zone" id="dropZone">
+          <input type="file" id="fileInput" accept=".log,.txt,.out,.err,.json,.csv,.yaml,.yml,.xml,text/*">
+          <span class="dz-icon">&#x1F4C2;</span>
+          <h4>Drop file here</h4>
+          <p>or click to browse</p>
+        </div>
+        <div class="file-info-box" id="fileInfoBox" style="margin-top:8px">
+          <div class="fname" id="infoName"></div>
+          <div class="fmeta" id="infoMeta"></div>
+        </div>
+      </div>
+      <div class="sb-section">
+        <div class="sb-label">Summary</div>
+        <div class="stats-box" id="statsBox">
+          <div class="stat-row"><span class="sl">Total Issues</span><span class="sv sv-total" id="stTotal">0</span></div>
+          <div class="stat-row"><span class="sl">Critical / Error</span><span class="sv sv-err" id="stErr">0</span></div>
+          <div class="stat-row"><span class="sl">Warnings</span><span class="sv sv-warn" id="stWarn">0</span></div>
+          <div class="stat-row"><span class="sl">Info / Notice</span><span class="sv sv-info" id="stInfo">0</span></div>
+        </div>
+        <div id="statsEmpty" style="font-size:10px;color:var(--dim)">Run analysis to see stats</div>
+      </div>
+      <div class="sb-section">
+        <div class="sb-label">Filter by Severity</div>
+        <div class="filter-btns">
+          <button class="fbtn active" data-filter="ALL" onclick="applyFilter(this)">All</button>
+          <button class="fbtn" data-filter="CRITICAL" onclick="applyFilter(this)">Critical</button>
+          <button class="fbtn" data-filter="ERROR" onclick="applyFilter(this)">Error</button>
+          <button class="fbtn" data-filter="WARNING" onclick="applyFilter(this)">Warning</button>
+          <button class="fbtn" data-filter="INFO" onclick="applyFilter(this)">Info</button>
+          <button class="fbtn" data-filter="NOTICE" onclick="applyFilter(this)">Notice</button>
+        </div>
+      </div>
+      <div class="sb-section">
+        <div class="sb-label">Export</div>
+        <div class="export-btns">
+          <button class="btn btn-ghost" onclick="exportCSV()" style="font-size:9px">&#x2B07; CSV</button>
+          <button class="btn btn-ghost" onclick="exportJSON()" style="font-size:9px">&#x2B07; JSON</button>
+          <button class="btn btn-ghost" onclick="exportTXT()" style="font-size:9px">&#x2B07; TXT</button>
+        </div>
+      </div>
+      <div class="sb-grow"></div>
+      <div class="sb-footer">
+        <div class="offline-badge"><div class="offline-dot"></div> Fully offline &middot; No network calls</div>
+        <div style="margin-top:4px">v2.1 &middot; Pure regex engine</div>
+      </div>
+    </aside>
+    <div class="main-panel">
+      <div class="toolbar">
+        <div class="search-wrap">
+          <span class="search-icon">&#x1F50D;</span>
+          <input type="text" class="search-input" id="searchInput" placeholder="Search issues, categories, snippets&hellip;" oninput="applySearch()">
+        </div>
+        <button class="btn btn-accent" id="analyzeBtn" onclick="runAnalysis()" disabled>&#x25B6; Analyze</button>
+        <div style="display:flex;align-items:center;gap:6px;margin-left:auto">
+          <span style="font-size:9px;letter-spacing:1.5px;text-transform:uppercase;color:var(--dim)">Sort:</span>
+          <button class="sort-btn active" id="sortLine" onclick="setSortOrder('line',this)" title="Sort by line number">&#x23 Line</button>
+          <button class="sort-btn" id="sortSev" onclick="setSortOrder('sev',this)" title="Sort by severity">&#x26A0; Severity</button>
+        </div>
+        <div class="toolbar-info" id="toolbarInfo" style="margin-left:12px">No file loaded</div>
+      </div>
+      <div class="progress-wrap" id="progressWrap">
+        <span id="progressLabel">Scanning&hellip;</span>
+        <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+        <span id="progressPct">0%</span>
+      </div>
+      <div class="summary-bar" id="summaryBar">
+        <span>Scanned <strong id="sumLines">0</strong> lines</span>
+        <span>&middot;</span>
+        <span class="sum-chip"><span class="sum-dot" style="background:var(--red)"></span><strong id="sumErr">0</strong> errors</span>
+        <span class="sum-chip"><span class="sum-dot" style="background:var(--orange)"></span><strong id="sumWarn">0</strong> warnings</span>
+        <span class="sum-chip"><span class="sum-dot" style="background:var(--blue)"></span><strong id="sumInfo">0</strong> info</span>
+        <span style="margin-left:auto;font-size:9px;color:var(--dim)" id="sumTime"></span>
+      </div>
+      <div class="results" id="results">
+        <div class="welcome" id="welcomeMsg">
+          <div class="big-icon">&#x25DB;</div>
+          <h2>NO FILE LOADED</h2>
+          <p>Drop a log file onto the sidebar or click to browse.<br>Works completely offline &mdash; no internet, no AI, no API keys.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+'use strict';
+
+var PATTERNS = [
+  {sev:'CRITICAL',cat:'System',   rx:/kernel panic/i,                        title:'Kernel Panic',                  fix:['Reboot the system','Check recent hardware changes or driver updates','Inspect <code>/var/log/kern.log</code> for details','Run memory diagnostics: <code>memtest86</code>']},
+  {sev:'CRITICAL',cat:'System',   rx:/out of memory.*kill/i,                 title:'OOM Killer Triggered',          fix:['Add more RAM or swap: <code>sudo fallocate -l 4G /swapfile</code>','Find memory hogs: <code>ps aux --sort=-%mem | head -20</code>','Tune <code>/proc/sys/vm/swappiness</code>','Check for memory leaks in your application']},
+  {sev:'CRITICAL',cat:'System',   rx:/segmentation fault|sigsegv/i,          title:'Segmentation Fault',            fix:['Run with debugger: <code>gdb ./app core</code>','Check for null pointer dereferences in code','Update or recompile the crashing binary','Run: <code>valgrind --leak-check=full ./app</code>']},
+  {sev:'CRITICAL',cat:'Disk',     rx:/disk full|no space left/i,             title:'Disk Full',                     fix:['Check usage: <code>df -h</code>','Find large files: <code>du -sh /* | sort -rh | head</code>','Clear logs: <code>sudo journalctl --vacuum-size=500M</code>','Remove unused packages: <code>sudo apt autoremove</code>']},
+  {sev:'CRITICAL',cat:'Database', rx:/database corruption|corrupt.*database/i,title:'Database Corruption',          fix:['Stop writes immediately','Restore from backup','Run repair: <code>mysqlcheck --all-databases -u root -p</code>','For PostgreSQL: <code>pg_resetwal</code> (last resort)']},
+  {sev:'CRITICAL',cat:'Security', rx:/root login|su.*root.*success/i,        title:'Root Login Detected',           fix:['Review <code>/var/log/auth.log</code>','Disable root SSH in <code>/etc/ssh/sshd_config</code>: set <code>PermitRootLogin no</code>','Change root password immediately','Audit recent commands: <code>last</code>']},
+  {sev:'ERROR',   cat:'Auth',     rx:/authentication fail|login fail|invalid password|auth failed/i, title:'Authentication Failure', fix:['Check credentials are correct','Verify user exists: <code>id username</code>','Check account lockout','Review /etc/pam.d/ config']},
+  {sev:'ERROR',   cat:'Auth',     rx:/permission denied|access denied|forbidden/i, title:'Permission Denied',       fix:['Check file permissions: <code>ls -la /path</code>','Fix ownership: <code>chown user:group /path</code>','Check SELinux/AppArmor: <code>getenforce</code>','Verify sudo rights: <code>sudo -l</code>']},
+  {sev:'ERROR',   cat:'Network',  rx:/connection refused/i,                  title:'Connection Refused',            fix:['Check if target service is running: <code>systemctl status service</code>','Verify the port: <code>ss -tlnp</code>','Check firewall: <code>sudo ufw status</code>','Test: <code>telnet host port</code>']},
+  {sev:'ERROR',   cat:'Network',  rx:/connection timed?\s*out|ETIMEDOUT/i,   title:'Connection Timeout',            fix:['Check network reachability: <code>ping host</code>','Traceroute: <code>traceroute host</code>','Increase timeout in app config','Check firewall rules for blocking']},
+  {sev:'ERROR',   cat:'Network',  rx:/name or service not known|dns.*fail|could not resolve/i, title:'DNS Resolution Failure', fix:['Test DNS: <code>nslookup hostname</code>','Check <code>/etc/resolv.conf</code>','Try alternate DNS: <code>8.8.8.8</code>','Flush cache: <code>sudo systemd-resolve --flush-caches</code>']},
+  {sev:'ERROR',   cat:'Network',  rx:/ssl.*error|certificate.*error|ssl handshake/i, title:'SSL/TLS Error',          fix:['Check certificate expiry: <code>openssl s_client -connect host:443</code>','Verify cert chain is complete','Ensure system time is correct: <code>timedatectl</code>','Renew cert: <code>certbot renew</code>']},
+  {sev:'ERROR',   cat:'Database', rx:/too many connections|max_connections/i, title:'DB Max Connections Reached',   fix:['Check current connections: <code>SHOW PROCESSLIST;</code>','Increase <code>max_connections</code> in <code>my.cnf</code>','Implement connection pooling (PgBouncer, ProxySQL)','Kill idle connections']},
+  {sev:'ERROR',   cat:'Database', rx:/deadlock|lock wait timeout/i,          title:'Database Deadlock',             fix:['Show engine status: <code>SHOW ENGINE INNODB STATUS;</code>','Identify blocking queries and kill them','Reorder transactions to prevent lock cycles','Add retry logic in application code']},
+  {sev:'ERROR',   cat:'Database', rx:/table.*doesn.t exist|relation.*not exist/i, title:'Missing DB Table',         fix:['Check table name spelling','Run migrations: <code>rails db:migrate</code> or <code>alembic upgrade head</code>','Verify you are on the correct database','Restore table from backup']},
+  {sev:'ERROR',   cat:'Database', rx:/connect.*database|can.?t connect.*mysql|could not connect.*postgres/i, title:'Database Connection Failed', fix:['Check DB is running: <code>systemctl status mysql</code>','Verify host, port, credentials in config','Check <code>bind-address</code> in <code>my.cnf</code>','Test: <code>mysql -u user -p -h host</code>']},
+  {sev:'ERROR',   cat:'HTTP',     rx:/\b500\b.*internal server error|internal server error/i, title:'HTTP 500 Internal Server Error', fix:['Check application logs for stack trace','Review recent code deployments','Restart app server: <code>systemctl restart app</code>','Check disk space and memory']},
+  {sev:'ERROR',   cat:'HTTP',     rx:/\b502\b.*bad gateway|bad gateway/i,    title:'HTTP 502 Bad Gateway',          fix:['Check upstream service is running','Verify proxy settings (nginx <code>proxy_pass</code>)','Check upstream timeout settings','Review app server logs']},
+  {sev:'ERROR',   cat:'HTTP',     rx:/\b503\b.*service unavailable|service unavailable/i, title:'HTTP 503 Service Unavailable', fix:['Check if service is overloaded','Scale up resources or add instances','Review load balancer health checks','Check for maintenance mode being active']},
+  {sev:'ERROR',   cat:'HTTP',     rx:/\b504\b.*gateway timeout/i,            title:'HTTP 504 Gateway Timeout',      fix:['Increase upstream timeout in proxy config','Optimize slow backend operations','Check for long-running queries or requests','Increase <code>proxy_read_timeout</code> in nginx']},
+  {sev:'ERROR',   cat:'HTTP',     rx:/\b404\b.*not found/i,                  title:'HTTP 404 Not Found',            fix:['Verify URL paths and routing config','Check if file/resource was deleted or moved','Review nginx/apache rewrite rules','Ensure deploy included all static assets']},
+  {sev:'ERROR',   cat:'HTTP',     rx:/\b401\b.*unauthorized/i,               title:'HTTP 401 Unauthorized',         fix:['Check API key or token validity','Verify Authorization header is being sent','Refresh expired tokens','Review authentication middleware config']},
+  {sev:'ERROR',   cat:'HTTP',     rx:/\b403\b.*forbidden/i,                  title:'HTTP 403 Forbidden',            fix:['Check user role and permissions','Verify CORS settings if cross-origin','Review IP allowlist/blocklist','Check filesystem permissions on web root']},
+  {sev:'ERROR',   cat:'Process',  rx:/process.*crash|core dump|child.*exit.*signal/i, title:'Process Crash',        fix:['Check core dump: <code>gdb ./app core</code>','Review application logs before crash','Increase system limits: <code>ulimit -c unlimited</code>','Check for OOM: <code>dmesg | grep -i kill</code>']},
+  {sev:'ERROR',   cat:'Process',  rx:/failed to start|start.*failed|service.*failed/i, title:'Service Failed to Start', fix:['View service status: <code>systemctl status service</code>','Check logs: <code>journalctl -u service -n 50</code>','Verify config file syntax','Check port conflicts: <code>ss -tlnp</code>']},
+  {sev:'ERROR',   cat:'Disk',     rx:/i\/o error|read error|write error|disk error/i, title:'Disk I/O Error',        fix:['Check SMART status: <code>smartctl -a /dev/sda</code>','Run filesystem check: <code>fsck /dev/sda1</code>','Check dmesg: <code>dmesg | grep -i error</code>','Replace failing disk ASAP']},
+  {sev:'ERROR',   cat:'Memory',   rx:/cannot allocate memory|malloc.*fail|enomem/i, title:'Memory Allocation Failure', fix:['Check memory: <code>free -h</code>','Find memory hogs: <code>ps aux --sort=-%mem | head</code>','Add swap space','Restart memory-leaking service']},
+  {sev:'ERROR',   cat:'App',      rx:/nullpointerexception|null reference|typeerror.*null|typeerror.*undefined/i, title:'Null Reference Error', fix:['Add null checks before dereferencing','Use optional chaining: <code>obj?.prop</code>','Check for race conditions or uninitialized variables','Add defensive initialization']},
+  {sev:'ERROR',   cat:'App',      rx:/stack overflow|recursion.*limit|maximum call stack/i, title:'Stack Overflow',   fix:['Check for infinite recursion in code','Increase stack size: <code>ulimit -s unlimited</code>','Add base case to recursive functions','Convert recursion to iteration']},
+  {sev:'ERROR',   cat:'App',      rx:/index.*out of.*bounds|arrayindexoutofbounds/i, title:'Array Index Out of Bounds', fix:['Validate array index before access','Check loop boundary conditions','Ensure input data matches expected size','Add bounds-checking assertions']},
+  {sev:'ERROR',   cat:'App',      rx:/syntax error|parse error|unexpected token/i, title:'Syntax / Parse Error',     fix:['Check line number mentioned in error','Validate JSON: <code>python3 -m json.tool file.json</code>','Use a linter: <code>eslint</code>, <code>pylint</code>','Check for mismatched brackets or quotes']},
+  {sev:'ERROR',   cat:'App',      rx:/import error|module not found|no module named|cannot find module/i, title:'Missing Module / Import Error', fix:['Install missing package: <code>pip install pkg</code> or <code>npm install pkg</code>','Check virtual environment is activated','Verify package name spelling','Run <code>pip list</code> or <code>npm list</code>']},
+  {sev:'ERROR',   cat:'App',      rx:/exception.*unhandled|unhandled.*exception|unhandled rejection/i, title:'Unhandled Exception', fix:['Wrap code in try/catch block','Add global error handler','Check stack trace for root cause','Add error logging before re-throw']},
+  {sev:'ERROR',   cat:'Config',   rx:/invalid configuration|config.*invalid|bad configuration/i, title:'Invalid Configuration', fix:['Check config file syntax','Compare against example/default config','Validate required fields are present','Check environment variable names']},
+  {sev:'ERROR',   cat:'Config',   rx:/environment variable.*not set|env.*missing|getenv.*fail/i, title:'Missing Environment Variable', fix:['Set the variable: <code>export VAR=value</code>','Add to <code>.env</code> file','Check systemd service <code>EnvironmentFile</code>','Verify Docker/K8s env config']},
+  {sev:'ERROR',   cat:'Security', rx:/csrf|cross.site|xss|sql injection/i,   title:'Security Attack Detected',      fix:['Block the source IP immediately','Review WAF rules','Sanitize all user inputs','Audit and patch the vulnerable endpoint']},
+  {sev:'ERROR',   cat:'Security', rx:/brute force|too many failed|multiple.*fail.*login/i, title:'Possible Brute Force Attack', fix:['Block IP: <code>sudo ufw deny from IP</code>','Install fail2ban: <code>apt install fail2ban</code>','Enforce rate limiting on login endpoint','Enable MFA']},
+  {sev:'ERROR',   cat:'Python',   rx:/traceback \(most recent/i,             title:'Python Traceback',              fix:['Read the full traceback to find root cause','Check the last line for the exception type','Search the exception message online','Add try/except around the failing code']},
+  {sev:'ERROR',   cat:'Java',     rx:/java\.lang\.\w*exception|caused by:/i, title:'Java Exception',                fix:['Read "Caused by:" section for root cause','Check stack trace line numbers','Verify dependencies are on classpath','Check for version incompatibilities']},
+  {sev:'ERROR',   cat:'Node.js',  rx:/enoent|eacces|eaddrinuse/i,            title:'Node.js OS Error',              fix:['ENOENT: File not found - check path','EACCES: Fix permissions on file/directory','EADDRINUSE: Port in use - <code>lsof -i :PORT</code>','Run as correct user']},
+  {sev:'WARNING', cat:'Performance',rx:/slow query|query.*took.*ms|long query/i, title:'Slow Database Query',       fix:['Run EXPLAIN on the query','Add an index on the filtered column','Enable slow query log in <code>my.cnf</code>: <code>slow_query_log = 1</code>','Consider query caching']},
+  {sev:'WARNING', cat:'Performance',rx:/high cpu|high memory|high load|cpu usage|memory usage/i, title:'High Resource Usage', fix:['Identify top consumers: <code>top</code> or <code>htop</code>','Profile the application','Consider horizontal scaling','Check for runaway processes']},
+  {sev:'WARNING', cat:'Performance',rx:/cache.*miss|cache miss rate/i,        title:'High Cache Miss Rate',          fix:['Increase cache size','Review cache key strategy','Set appropriate TTLs','Warm cache on startup']},
+  {sev:'WARNING', cat:'Disk',     rx:/low disk|disk.*9[0-9]%|inode/i,        title:'Low Disk Space',                fix:['Check usage: <code>df -h</code>','Find large dirs: <code>du -sh /*</code>','Delete old logs: <code>journalctl --vacuum-time=7d</code>','Add more disk or clean up']},
+  {sev:'WARNING', cat:'Security', rx:/deprecated.*ssl|sslv3|tls.*1\.0|weak cipher/i, title:'Weak SSL/TLS Version',   fix:['Disable TLS 1.0/1.1 in server config','Set <code>ssl_protocols TLSv1.2 TLSv1.3</code> in nginx','Update cipher suites to modern ones','Test with ssllabs.com']},
+  {sev:'WARNING', cat:'Security', rx:/certificate.*expir|cert.*days remaining/i, title:'Certificate Expiring Soon', fix:["Renew with Let's Encrypt: <code>certbot renew</code>",'Set up auto-renewal cron job','Check expiry: <code>openssl x509 -enddate -noout -in cert.pem</code>']},
+  {sev:'WARNING', cat:'Security', rx:/insecure password|weak password|password.*policy/i, title:'Weak Password Policy', fix:['Enforce minimum length and complexity','Use a password manager','Enable MFA for all accounts','Review <code>/etc/pam.d/common-password</code>']},
+  {sev:'WARNING', cat:'Network',  rx:/retransmission|packet loss|network unstable/i, title:'Network Instability',    fix:['Check interface stats: <code>ip -s link</code>','Test packet loss: <code>ping -c 100 host</code>','Check cables and switches','Review network driver and firmware']},
+  {sev:'WARNING', cat:'App',      rx:/deprecated|will be removed|end.of.life/i, title:'Deprecated API Used',        fix:['Check migration guide for replacement','Update dependency versions','Replace deprecated calls before EOL','Run: <code>npm audit</code> or <code>pip list --outdated</code>']},
+  {sev:'WARNING', cat:'App',      rx:/memory leak|leak detected/i,            title:'Memory Leak Detected',          fix:['Profile with: <code>valgrind</code> or <code>heaptrack</code>','Check for unclosed resources','Review object lifecycle','Enable GC logging']},
+  {sev:'WARNING', cat:'App',      rx:/retrying|attempt \d+ of \d+/i,          title:'Retrying Operation',            fix:['Check if downstream service is healthy','Review retry config (max retries, backoff)','Check for rate limiting by target service','Add circuit breaker pattern']},
+  {sev:'WARNING', cat:'App',      rx:/rate limit|too many requests|\b429\b/i, title:'Rate Limit Hit',                fix:['Implement exponential backoff','Request higher rate limits from provider','Cache responses to reduce calls','Distribute requests over time']},
+  {sev:'WARNING', cat:'Database', rx:/replication lag|replica.*behind|slave.*behind/i, title:'DB Replication Lag',  fix:['Check slave status: <code>SHOW SLAVE STATUS\\G</code>','Check network between master and replica','Look for long-running transactions on master','Consider reducing load on master']},
+  {sev:'WARNING', cat:'Database', rx:/table.*full|innodb.*full/i,             title:'DB Tablespace Full',            fix:['Expand tablespace in <code>my.cnf</code>: increase <code>innodb_data_file_path</code>','Purge old data','Check for unbounded data growth','Add disk space']},
+  {sev:'WARNING', cat:'Config',   rx:/using default|falling back to default|default config/i, title:'Using Default Config', fix:['Review and set explicit config values','Do not use defaults in production','Document intended configuration','Check environment-specific config files']},
+  {sev:'INFO',    cat:'System',   rx:/system.*restart|reboot|shutdown/i,      title:'System Restart / Shutdown',     fix:['Verify it was planned','Check uptime after: <code>uptime</code>','Review scheduled tasks that may trigger this']},
+  {sev:'INFO',    cat:'Auth',     rx:/user.*login|session.*started|logged in/i,title:'User Login Event',             fix:['Normal activity - review if unexpected user or time','Correlate with other events if suspicious']},
+  {sev:'INFO',    cat:'Auth',     rx:/user.*logout|session.*ended|logged out/i,title:'User Logout Event',            fix:['Normal activity - informational only']},
+  {sev:'INFO',    cat:'Deploy',   rx:/deploy|release|version.*\d+\.\d+/i,     title:'Deployment / Release Event',    fix:['Verify deployment was successful','Monitor error rates after deploy','Ensure rollback plan is ready']},
+  {sev:'INFO',    cat:'Backup',   rx:/backup.*complete|backup.*success/i,     title:'Backup Completed',              fix:['Verify backup integrity','Ensure backup is stored off-site','Test restore periodically']},
+  {sev:'INFO',    cat:'Backup',   rx:/backup.*fail|backup.*error/i,           title:'Backup Failed',                 fix:['Check backup service logs','Verify disk space for backup destination','Test connectivity to backup target','Fix and re-run immediately']},
+  {sev:'INFO',    cat:'Network',  rx:/interface.*up|link.*up/i,               title:'Network Interface Up',          fix:['Informational - verify it is the expected interface']},
+  {sev:'INFO',    cat:'Network',  rx:/interface.*down|link.*down/i,           title:'Network Interface Down',        fix:['Check cable and switch port','Bring up: <code>ip link set eth0 up</code>','Check: <code>ip link show</code>','Review network config']},
+  {sev:'NOTICE',  cat:'System',   rx:/cron.*job|crontab|scheduled task/i,     title:'Scheduled Task Executed',       fix:['Verify expected cron jobs are running','Check <code>crontab -l</code>','Review cron output for errors']},
+  {sev:'NOTICE',  cat:'App',      rx:/started|initializ|ready|listening on/i, title:'Service Started / Ready',       fix:['Informational - service is operational']},
+  {sev:'NOTICE',  cat:'App',      rx:/stopped|shutdown.*complete|graceful/i,  title:'Service Stopped',               fix:['Verify this was intentional','Check if auto-restart is configured: <code>Restart=always</code> in systemd unit']},
+  {sev:'NOTICE',  cat:'Config',   rx:/config.*load|configuration.*read|settings.*applied/i, title:'Config Loaded',  fix:['Informational - verify correct config file was loaded']}
+
+
+  ,{sev:'CRITICAL',cat:'AS400',rx:/CPF3C52/,title:'AS400 Internal Job ID Invalid',fix:['The referenced job no longer exists on the system','Connection was terminated unexpectedly','Check if job ended abnormally: WRKJOB','Review subsystem activity: WRKACTJOB SBS(subsystem)','Check for system resource issues']}
+  ,{sev:'CRITICAL',cat:'AS400',rx:/Escape\s.{1,50}\s4[0-9]\s/,title:'AS400 Escape Message (SEV 40+)',fix:['Escape messages terminate program execution','Find the FROM PGM column to identify the failing program','Look up message ID: DSPMSGD MSGID(CPFxxxx) MSGF(QCPFMSG)','Check preceding diagnostic messages for root cause','SEV 40+ requires immediate attention']}
+  ,{sev:'CRITICAL',cat:'AS400',rx:/MCH[0-9]{4}/,title:'AS400 Machine Check Error',fix:['MCH errors indicate machine/pointer/memory errors','Check for pointer errors or data exceptions in the program','Use DSPMSGD MCHxxxx to look up the specific error','Review the failing program in FROM PGM column','May require IBM support if hardware-related']}
+  ,{sev:'ERROR',cat:'AS400-SQL',rx:/SQL0104/,title:'AS400 SQL Syntax Error (SQL0104)',fix:['An unexpected token was found in the SQL statement','Token END-OF-STATEMENT means the SQL is incomplete or missing a terminator','Common fixes: add missing semicolon, complete an incomplete clause, fix keyword order','Check for a missing comma or quotation mark','Test interactively with: STRSQL']}
+  ,{sev:'ERROR',cat:'AS400-SQL',rx:/SQL0[0-9]{3}\s/,title:'AS400 SQL Error',fix:['Look up the SQL error: DSPMSGD MSGID(SQLxxxx) MSGF(QSQLMSG)','Check the SQL statement syntax and object names','Verify table/column names exist in the correct library','Use STRSQL to test the statement interactively']}
+  ,{sev:'ERROR',cat:'AS400',rx:/CPIAD08/,title:'AS400 Host Server Comm Error',fix:['Communications error occurred on close() for host server','Client connection was lost or terminated abnormally','Check network between client and AS400','Restart database host server if needed: STRHOSTSVR SERVER(*DATABASE)','Review error code in the message for specific cause']}
+  ,{sev:'ERROR',cat:'AS400',rx:/CPF[0-9A-Z]{4}\s.{1,60}(?:Escape|Diagnostic)\s.{1,10}[2-4][0-9]\s/,title:'AS400 CPF Error (SEV 20+)',fix:['CPF messages are IBM i system error messages','Note the message ID and look it up: DSPMSGD MSGID(CPFxxxx) MSGF(QCPFMSG)','Check the FROM PGM column to identify the failing program','Review the Cause and Recovery text in the message']}
+  ,{sev:'ERROR',cat:'AS400',rx:/CEE[0-9]{4}|RPG[0-9]{4}/,title:'AS400 ILE/RPG Runtime Error',fix:['ILE runtime (CEE) or RPG errors indicate program failure','Check FROM PGM column for the failing program','Use DSPMSGD to look up the specific error','Debug with: STRDBG PGM(lib/pgm)','Check for pointer errors, divide by zero, or data conversion issues']}
+  ,{sev:'WARNING',cat:'AS400',rx:/CPF93B6/,title:'AS400 Problem Log Updated',fix:['An existing problem log entry was updated (not a new problem)','Check the problem log: WRKPRB','Note the problem log entry ID in the message text','If recurring frequently, investigate the root cause entry']}
+  ,{sev:'WARNING',cat:'AS400-SQL',rx:/SQL799C/,title:'AS400 SQL Special Register Set',fix:['Informational: a client special register was set (e.g. CLIENT_APPLNAME)','Usually no action required','Used for connection tracking and auditing','Verify the application name set is expected']}
+  ,{sev:'WARNING',cat:'AS400',rx:/(?:Diagnostic|Notify)\s.{1,30}(?:10|20)\s/,title:'AS400 Diagnostic / Notify (SEV 10-20)',fix:['Severity 10-20 messages are warnings or notifications','Review message text for context','Use DSPMSGD to look up full message details','May indicate recoverable issues or incomplete operations']}
+  ,{sev:'INFO',cat:'AS400',rx:/CPF1124/,title:'AS400 Job Started',fix:['Informational: job started successfully','Note the job name number and user for tracking','Check subsystem name in the message for context']}
+  ,{sev:'INFO',cat:'AS400',rx:/CPIAD02/,title:'AS400 Client Connected (ODBC)',fix:['Informational: a client connected to the host server','Note the user profile and client IP address logged','If unexpected connection, review database server access controls']}
+  ,{sev:'NOTICE',cat:'AS400',rx:/ODBC_LOGON|QX_CAINIT/,title:'AS400 ODBC Logon Exit Called',fix:['An ODBC logon exit program was triggered','Normal behaviour if exit programs are configured','Verify the exit program completed successfully','Check WRKREGINF to review registered exit programs']}
+  ,{sev:'NOTICE',cat:'AS400',rx:/\*NONE\s+Information/,title:'AS400 Application Message (No ID)',fix:['A user or application message sent without a message ID','Review the message text for context','Check the FROM PGM column to identify the source program']}
+];
+
+var SEV_ORDER = {CRITICAL:0,ERROR:1,WARNING:2,INFO:3,NOTICE:4};
+var allIssues = [], filteredIssues = [], activeFilter = 'ALL', currentSort = 'line';
+var colSortKey = 'line', colSortDir = 'asc';
+var logLines = 0, analysisTime = 0;
+var storedLines = null;
+
+// ── File handling ──
+var dropZone = document.getElementById('dropZone');
+var fileInput = document.getElementById('fileInput');
+
+dropZone.addEventListener('dragover', function(e){ e.preventDefault(); dropZone.classList.add('drag'); });
+dropZone.addEventListener('dragleave', function(){ dropZone.classList.remove('drag'); });
+dropZone.addEventListener('drop', function(e){
+  e.preventDefault();
+  dropZone.classList.remove('drag');
+  var f = e.dataTransfer.files[0];
+  if(f) readFile(f);
+});
+fileInput.addEventListener('change', function(){
+  if(fileInput.files[0]) readFile(fileInput.files[0]);
+});
+
+function readFile(file){
+  var reader = new FileReader();
+  reader.onload = function(e){
+    var content = e.target.result;
+    var lines = content.split('\n');
+    logLines = lines.length;
+    storedLines = lines;
+
+    document.getElementById('infoName').textContent = file.name;
+    document.getElementById('infoMeta').textContent =
+      fmtSize(file.size) + ' \u00b7 ' + lines.length.toLocaleString() + ' lines';
+    document.getElementById('fileInfoBox').classList.add('show');
+    document.getElementById('analyzeBtn').disabled = false;
+    document.getElementById('toolbarInfo').textContent = lines.length.toLocaleString() + ' lines ready';
+
+    resetResults();
+    var wm = document.getElementById('welcomeMsg');
+    wm.style.display = '';
+    wm.innerHTML = '<div class="big-icon">\uD83D\uDCC4</div><h2>' + esc(file.name) +
+      '</h2><p>' + lines.length.toLocaleString() +
+      ' lines loaded. Click <strong style="color:var(--accent)">\u25B6 Analyze</strong> to scan for issues.</p>';
+  };
+  reader.onerror = function(){ alert('Could not read file. Make sure it is a plain text file.'); };
+  reader.readAsText(file);
+}
+
+// ── Analysis ──
+function runAnalysis(){
+  if(!storedLines){ alert('Please upload a file first.'); return; }
+  var lines = storedLines;
+  var btn = document.getElementById('analyzeBtn');
+  btn.disabled = true;
+  var _wm = document.getElementById('welcomeMsg'); if(_wm) _wm.style.display = 'none';
+  document.getElementById('summaryBar').classList.remove('show');
+  showProgress(true);
+
+  var t0 = performance.now();
+  var found = [];
+  var i = 0;
+  var CHUNK = 500;
+
+  function scanChunk(){
+    var end = Math.min(i + CHUNK, lines.length);
+    for(; i < end; i++){
+      var line = lines[i];
+      if(!line.trim()) continue;
+      for(var p = 0; p < PATTERNS.length; p++){
+        if(PATTERNS[p].rx.test(line)){
+          found.push({lineNum:i+1, sev:PATTERNS[p].sev, cat:PATTERNS[p].cat,
+            title:PATTERNS[p].title, snippet:line.trim().slice(0,200),
+            fix:PATTERNS[p].fix, id:found.length});
+          break;
+        }
+      }
+    }
+    var pct = Math.round((i / lines.length) * 100);
+    setProgress(pct, 'Scanning line ' + i.toLocaleString() + ' of ' + lines.length.toLocaleString() + '\u2026');
+
+    if(i < lines.length){
+      requestAnimationFrame(scanChunk);
+    } else {
+      analysisTime = Math.round(performance.now() - t0);
+      allIssues = found.sort(function(a,b){ return a.lineNum - b.lineNum; });
+      showProgress(false);
+      renderResults();
+      btn.disabled = false;
+      document.getElementById('resetBtn').style.display = 'inline-flex';
+    }
+  }
+  scanChunk();
+}
+
+// ── Render ──
+function colSort(key){
+  if(colSortKey === key){
+    colSortDir = colSortDir === 'asc' ? 'desc' : 'asc';
+  } else {
+    colSortKey = key;
+    colSortDir = 'asc';
+  }
+  // Sync the toolbar sort buttons
+  currentSort = (key === 'sev') ? 'sev' : 'line';
+  document.querySelectorAll('.sort-btn').forEach(function(b){ b.classList.remove('active'); });
+  var tb = document.getElementById(currentSort === 'sev' ? 'sortSev' : 'sortLine');
+  if(tb) tb.classList.add('active');
+  applySearch();
+}
+
+function setSortOrder(order, btn){
+  currentSort = order;
+  document.querySelectorAll('.sort-btn').forEach(function(b){ b.classList.remove('active'); });
+  btn.classList.add('active');
+  sortIssues();
+  applySearch();
+}
+
+function sortIssues(){
+  if(currentSort === 'line'){
+    allIssues.sort(function(a,b){ return a.lineNum - b.lineNum; });
+  } else {
+    allIssues.sort(function(a,b){ return (SEV_ORDER[a.sev]-SEV_ORDER[b.sev]) || (a.lineNum-b.lineNum); });
+  }
+}
+
+function renderResults(){
+  applySearch();
+  var errs = allIssues.filter(function(i){ return i.sev==='CRITICAL'||i.sev==='ERROR'; }).length;
+  var warns = allIssues.filter(function(i){ return i.sev==='WARNING'; }).length;
+  var infos = allIssues.filter(function(i){ return i.sev==='INFO'||i.sev==='NOTICE'; }).length;
+
+  document.getElementById('stTotal').textContent = allIssues.length;
+  document.getElementById('stErr').textContent = errs;
+  document.getElementById('stWarn').textContent = warns;
+  document.getElementById('stInfo').textContent = infos;
+  document.getElementById('statsBox').classList.add('show');
+  document.getElementById('statsEmpty').style.display = 'none';
+
+  document.getElementById('sumLines').textContent = logLines.toLocaleString();
+  document.getElementById('sumErr').textContent = errs;
+  document.getElementById('sumWarn').textContent = warns;
+  document.getElementById('sumInfo').textContent = infos;
+  document.getElementById('sumTime').textContent = 'Analyzed in ' + analysisTime + 'ms';
+  document.getElementById('summaryBar').classList.add('show');
+}
+
+function renderTable(issues){
+  var results = document.getElementById('results');
+  if(issues.length === 0){
+    results.innerHTML = '<div class="welcome"><div class="big-icon">\u2705</div>' +
+      '<h2>' + (allIssues.length===0 ? 'NO ISSUES FOUND' : 'NO MATCHES') + '</h2>' +
+      '<p>' + (allIssues.length===0
+        ? 'The log looks clean \u2014 no matching patterns detected across ' + logLines.toLocaleString() + ' lines.'
+        : 'No issues match the current filter or search.') + '</p></div>';
+    return;
+  }
+  results.innerHTML = '';
+  var table = document.createElement('table');
+  table.className = 'issue-table';
+  table.innerHTML = '<thead><tr>' +
+      '<th id="th-line" onclick="colSort(\'line\')" class="' + (colSortKey==='line' ? (colSortDir==='asc'?'sort-asc':'sort-desc') : '') + '">Line<span class="th-arrow"></span></th>' +
+      '<th id="th-sev" onclick="colSort(\'sev\')" class="' + (colSortKey==='sev' ? (colSortDir==='asc'?'sort-asc':'sort-desc') : '') + '">Severity<span class="th-arrow"></span></th>' +
+      '<th id="th-cat" onclick="colSort(\'cat\')" class="' + (colSortKey==='cat' ? (colSortDir==='asc'?'sort-asc':'sort-desc') : '') + '">Category<span class="th-arrow"></span></th>' +
+      '<th id="th-title" onclick="colSort(\'title\')" class="' + (colSortKey==='title' ? (colSortDir==='asc'?'sort-asc':'sort-desc') : '') + '">Issue &amp; Snippet<span class="th-arrow"></span></th>' +
+      '</tr></thead>';
+  var tbody = document.createElement('tbody');
+  issues.forEach(function(issue, idx){
+    var tr = document.createElement('tr');
+    tr.className = 'issue-row';
+    tr.style.animationDelay = Math.min(idx * 0.02, 0.5) + 's';
+    tr.innerHTML =
+      '<td class="cell-ln">' + issue.lineNum + '</td>' +
+      '<td class="cell-sev"><span class="sev-pill sev-' + issue.sev + '">' + issue.sev + '</span></td>' +
+      '<td class="cell-cat">' + esc(issue.cat) + '</td>' +
+      '<td class="cell-msg"><div class="msg-title">' + esc(issue.title) + '</div>' +
+      '<div class="msg-snippet">' + esc(issue.snippet) + '</div></td>';
+    tr.addEventListener('click', function(){ toggleDetail(tr, issue); });
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+  results.appendChild(table);
+  document.getElementById('toolbarInfo').textContent =
+    'Showing ' + issues.length + ' of ' + allIssues.length + ' issues';
+}
+
+function toggleDetail(tr, issue){
+  var existing = tr.parentNode.querySelector('.detail-row');
+  if(existing){
+    if(existing.previousElementSibling === tr){
+      existing.remove(); tr.classList.remove('expanded'); return;
+    }
+    existing.remove();
+    document.querySelectorAll('.issue-row.expanded').forEach(function(r){ r.classList.remove('expanded'); });
+  }
+  tr.classList.add('expanded');
+
+  var ctxHTML = '';
+  if(storedLines && storedLines.length){
+    var allLines = storedLines;
+    var matchedIdx = issue.lineNum - 1;
+    var matchCls = (issue.sev==='CRITICAL'||issue.sev==='ERROR') ? 'matched'
+                 : (issue.sev==='WARNING') ? 'matched-warn' : 'matched-info';
+
+    // ── Timestamp extraction ──────────────────────────────────────────
+    // Returns HH:MM:SS string from a line, or null
+    function extractTS(line){
+      var m;
+      // AS400: "MSGID   Type  SEV  DD/MM/YY  HH:MM:SS"
+      m = line.match(/^\s*(?:[A-Z*][A-Z0-9*]{4,8}|\*NONE)\s+\S+\s+\d*\s+\d{2}\/\d{2}\/\d{2}\s+(\d{2}:\d{2}:\d{2})/);
+      if(m) return m[1];
+      // ISO: 2024-01-15 HH:MM:SS or 2024/01/15 HH:MM:SS
+      m = line.match(/\d{4}[-\/]\d{2}[-\/]\d{2}[T ](\d{2}:\d{2}:\d{2})/);
+      if(m) return m[1];
+      // Syslog: Jan 15 HH:MM:SS
+      m = line.match(/^\w{3}\s+\d{1,2}\s+(\d{2}:\d{2}:\d{2})/);
+      if(m) return m[1];
+      // Apache/nginx: [15/Jan/2024:HH:MM:SS
+      m = line.match(/\[\d{2}\/\w{3}\/\d{4}:(\d{2}:\d{2}:\d{2})/);
+      if(m) return m[1];
+      return null;
+    }
+
+    // ── AS400 message block detection ────────────────────────────────
+    var as400Hdr = /^\s*(?:[A-Z*][A-Z0-9*]{4,8}|\*NONE)\s+(?:Information|Diagnostic|Escape|Notify|Status|Completion|Request)/;
+    var pageHdr  = /5770SS1|^\s*Job name|^\s*Job description|^\s*MSGID\s+TYPE/;
+    var isAS400  = false;
+    for(var p=0; p<Math.min(20,allLines.length); p++){ if(as400Hdr.test(allLines[p])){ isAS400=true; break; } }
+
+    function findMsgBlockBounds(idx){
+      // Walk back to find header of this message block
+      var s = idx;
+      for(var i=idx; i>=0; i--){ if(as400Hdr.test(allLines[i])){ s=i; break; } }
+      // Walk forward to find end (next header or EOF)
+      var e = allLines.length-1;
+      for(var i=s+1; i<allLines.length; i++){ if(as400Hdr.test(allLines[i])){ e=i-1; break; } }
+      return {s:s, e:e};
+    }
+
+    // ── Get timestamp of matched line ────────────────────────────────
+    var matchedTS = null;
+    if(isAS400){
+      // For AS400, find the header line of the matched block
+      var mb = findMsgBlockBounds(matchedIdx);
+      matchedTS = extractTS(allLines[mb.s]);
+    } else {
+      matchedTS = extractTS(allLines[matchedIdx]);
+    }
+
+    // ── Collect all lines sharing the same timestamp ─────────────────
+    var timelineBlocks = []; // [{s, e, isMatched}]
+
+    if(matchedTS){
+      // Find every message/line that shares this HH:MM:SS
+      if(isAS400){
+        // Scan all AS400 message headers for same timestamp
+        var allHeaderIdxs = [];
+        for(var i=0; i<allLines.length; i++){
+          if(as400Hdr.test(allLines[i]) && !pageHdr.test(allLines[i])){
+            allHeaderIdxs.push(i);
+          }
+        }
+        for(var h=0; h<allHeaderIdxs.length; h++){
+          var hi = allHeaderIdxs[h];
+          var ts = extractTS(allLines[hi]);
+          if(ts === matchedTS){
+            var bounds = findMsgBlockBounds(hi);
+            timelineBlocks.push({s:bounds.s, e:bounds.e, isMatched:(bounds.s<=matchedIdx && matchedIdx<=bounds.e)});
+          }
+        }
+      } else {
+        // Standard logs: find all lines with same HH:MM:SS
+        for(var i=0; i<allLines.length; i++){
+          var ts = extractTS(allLines[i]);
+          if(ts === matchedTS){
+            timelineBlocks.push({s:i, e:i, isMatched:(i===matchedIdx)});
+          }
+        }
+      }
+    }
+
+    // ── Fallback: show prev/matched/next blocks if no TS grouping ────
+    if(timelineBlocks.length === 0){
+      if(isAS400){
+        var mb = findMsgBlockBounds(matchedIdx);
+        var prevEnd = mb.s-1, prevStart = prevEnd;
+        for(var i=prevEnd; i>=0; i--){ if(as400Hdr.test(allLines[i])){ prevStart=i; break; } }
+        while(prevStart<=prevEnd && pageHdr.test(allLines[prevStart])) prevStart++;
+        var nextStart = mb.e+1;
+        while(nextStart<allLines.length && (pageHdr.test(allLines[nextStart])||!allLines[nextStart].trim())) nextStart++;
+        var nextEnd = allLines.length-1;
+        for(var i=nextStart+1; i<allLines.length; i++){ if(as400Hdr.test(allLines[i])){ nextEnd=i-1; break; } }
+        if(prevStart<=prevEnd) timelineBlocks.push({s:prevStart, e:prevEnd, isMatched:false});
+        timelineBlocks.push({s:mb.s, e:mb.e, isMatched:true});
+        if(nextStart<=nextEnd) timelineBlocks.push({s:nextStart, e:nextEnd, isMatched:false});
+      } else {
+        var CONTEXT=5;
+        var ps=Math.max(0,matchedIdx-CONTEXT), pe=matchedIdx-1;
+        var ns=matchedIdx+1, ne=Math.min(allLines.length-1,matchedIdx+CONTEXT);
+        if(ps<=pe) timelineBlocks.push({s:ps, e:pe, isMatched:false});
+        timelineBlocks.push({s:matchedIdx, e:matchedIdx, isMatched:true});
+        if(ns<=ne) timelineBlocks.push({s:ns, e:ne, isMatched:false});
+      }
+    }
+
+    // ── Render ───────────────────────────────────────────────────────
+    function buildBlock(blk){
+      var html = '';
+      for(var li=blk.s; li<=blk.e; li++){
+        if(li<0||li>=allLines.length) continue;
+        var isMatchLine = (li===matchedIdx);
+        var cls = isMatchLine ? matchCls : '';
+        html += '<div class="ctx-line '+cls+'">' +
+          '<span class="ctx-ln">'+(li+1)+(isMatchLine?' \u25B6':'')+'</span>' +
+          '<span class="ctx-text">'+esc(allLines[li])+'</span></div>';
+      }
+      return html;
+    }
+
+    var tsLabel = matchedTS ? (' &mdash; ' + matchedTS) : '';
+    var blocksHTML = '';
+    for(var b=0; b<timelineBlocks.length; b++){
+      var blk = timelineBlocks[b];
+      var isM = blk.isMatched;
+      var secCls = isM ? 'matched-section' : '';
+      var labelCls = isM ? 'match-label' : (b===0 && timelineBlocks.length>1 ? 'prev-label' : 'next-label');
+      var icon = isM ? '\u25B6' : (b < timelineBlocks.indexOf(timelineBlocks.filter(function(x){return x.isMatched;})[0]) ? '\u25B2' : '\u25BC');
+      // Find first icon relative to matched block
+      var matchedBlockIdx = 0;
+      for(var x=0;x<timelineBlocks.length;x++){ if(timelineBlocks[x].isMatched){ matchedBlockIdx=x; break; } }
+      icon = isM ? '\u25B6' : (b < matchedBlockIdx ? '\u25B2' : '\u25BC');
+      var lineRange = 'Lines '+(blk.s+1)+'\u2013'+(blk.e+1);
+      // Try to get MSGID for label
+      var msgID = '';
+      if(isAS400){ var hm = allLines[blk.s].match(/^\s*(\S+)\s+(?:Information|Diagnostic|Escape|Notify)/); if(hm) msgID = ' ['+hm[1]+']'; }
+      blocksHTML += '<div class="ctx-section '+secCls+'">' +
+        '<div class="ctx-section-label '+labelCls+'">'+icon+' '+lineRange+msgID+'</div>' +
+        buildBlock(blk)+'</div>';
+    }
+
+    var totalMsgs = timelineBlocks.length;
+    var headerLabel = matchedTS
+      ? ('Timeline &mdash; '+totalMsgs+' message'+(totalMsgs!==1?'s':'')+' at '+matchedTS)
+      : 'Log Context';
+
+    ctxHTML = '<div class="context-block">' +
+      '<div class="ctx-header"><span>'+headerLabel+'</span>' +
+      '<span>'+allLines.length+' total lines</span></div>' +
+      blocksHTML+'</div>';
+  }
+
+  var fixHTML = issue.fix.map(function(f){ return '<li>'+f+'</li>'; }).join('');
+
+  // ── Build search URLs ──────────────────────────────────────────────
+  var sq = encodeURIComponent(issue.title + ' ' + issue.cat + ' fix');
+  var sqMsgID = '';
+  // Extract message ID if present (e.g. SQL0104, CPF3C52)
+  var msgIDMatch = issue.title.match(/\b([A-Z]{2,4}[0-9]{3,5}[A-Z]?)\b/);
+  if(msgIDMatch) sqMsgID = encodeURIComponent(msgIDMatch[1] + ' IBM i fix');
+
+  var googleURL       = 'https://www.google.com/search?q=' + sq;
+  var stackURL        = 'https://stackoverflow.com/search?q=' + sq;
+  var ibmURL          = sqMsgID
+    ? 'https://www.google.com/search?q=site:ibm.com+' + sqMsgID
+    : 'https://www.google.com/search?q=site:ibm.com+' + sq;
+
+  var isAS400Cat = (issue.cat && issue.cat.indexOf('AS400') !== -1);
+
+  var searchBar = '<div class="search-online-bar">' +
+    '<span style="font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--dim);align-self:center">Search Online:</span>' +
+    '<a class="search-btn google" href="' + googleURL + '" target="_blank" rel="noopener">' +
+      '<span class="sb-icon">🔍</span>Google</a>' +
+    '<a class="search-btn stackoverflow" href="' + stackURL + '" target="_blank" rel="noopener">' +
+      '<span class="sb-icon">📚</span>Stack Overflow</a>' +
+    (isAS400Cat
+      ? '<a class="search-btn ibm" href="' + ibmURL + '" target="_blank" rel="noopener">' +
+          '<span class="sb-icon">🔷</span>IBM Docs</a>'
+      : '') +
+    '</div>';
+  var detailTr = document.createElement('tr');
+  detailTr.className = 'detail-row';
+  detailTr.innerHTML = '<td colspan="4"><div class="detail-panel">' +
+    '<div class="detail-section"><h4>Issue</h4><p><strong>'+esc(issue.title)+'</strong><br>' +
+    'Category: '+esc(issue.cat)+' &middot; Severity: '+esc(issue.sev)+' &middot; Line '+issue.lineNum+'</p></div>' +
+    '<div class="detail-section"><h4>Pattern Matched</h4><p>Matched a known <strong>'+esc(issue.cat)+'</strong> pattern rule.</p></div>' +
+    ctxHTML +
+    searchBar +
+    '<div class="fix-steps"><h4>How to Fix</h4><ol>'+fixHTML+'</ol></div>' +
+    '</div></td>';
+  tr.after(detailTr);
+}
+
+// ── Filter & Search ──
+function applyFilter(btn){
+  if(!btn) return;
+  document.querySelectorAll('.fbtn').forEach(function(b){ b.classList.remove('active'); });
+  btn.classList.add('active');
+  activeFilter = btn.dataset.filter;
+  applySearch();
+}
+
+function applySearch(){
+  if(!allIssues.length){ return; }
+  var q = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+  filteredIssues = allIssues.filter(function(issue){
+    if(activeFilter !== 'ALL' && issue.sev !== activeFilter) return false;
+    if(!q) return true;
+    return issue.title.toLowerCase().indexOf(q) !== -1 ||
+           issue.cat.toLowerCase().indexOf(q) !== -1 ||
+           issue.snippet.toLowerCase().indexOf(q) !== -1 ||
+           issue.sev.toLowerCase().indexOf(q) !== -1;
+  });
+  // Apply column sort
+  var SEV_O = {CRITICAL:0,ERROR:1,WARNING:2,INFO:3,NOTICE:4};
+  filteredIssues.sort(function(a,b){
+    var av, bv, cmp = 0;
+    if(colSortKey === 'line')  { cmp = a.lineNum - b.lineNum; }
+    else if(colSortKey === 'sev')   { cmp = (SEV_O[a.sev]||9) - (SEV_O[b.sev]||9); }
+    else if(colSortKey === 'cat')   { av = (a.cat||'').toLowerCase(); bv = (b.cat||'').toLowerCase(); cmp = av<bv?-1:av>bv?1:0; }
+    else if(colSortKey === 'title') { av = (a.title||'').toLowerCase(); bv = (b.title||'').toLowerCase(); cmp = av<bv?-1:av>bv?1:0; }
+    return colSortDir === 'desc' ? -cmp : cmp;
+  });
+  renderTable(filteredIssues);
+}
+
+// ── Export ──
+function exportCSV(){
+  if(!allIssues.length){ alert('No issues to export.'); return; }
+  var rows = [['Line','Severity','Category','Title','Snippet']];
+  allIssues.forEach(function(i){ rows.push([i.lineNum, i.sev, i.cat, i.title, '"'+i.snippet.replace(/"/g,'""')+'"']); });
+  download(rows.map(function(r){ return r.join(','); }).join('\n'), 'logsleuth-issues.csv', 'text/csv');
+}
+function exportJSON(){
+  if(!allIssues.length){ alert('No issues to export.'); return; }
+  var data = allIssues.map(function(i){ return {lineNum:i.lineNum,sev:i.sev,cat:i.cat,title:i.title,snippet:i.snippet,fix:i.fix}; });
+  download(JSON.stringify(data, null, 2), 'logsleuth-issues.json', 'application/json');
+}
+function exportTXT(){
+  if(!allIssues.length){ alert('No issues to export.'); return; }
+  var lines = allIssues.map(function(i){
+    return '['+i.sev+'] Line '+i.lineNum+' | '+i.cat+' | '+i.title+'\n  '+i.snippet+'\n  Fix: '+i.fix.map(function(f){ return f.replace(/\x3C[^\x3E]+\x3E/g,''); }).join(' | ');
+  });
+  download('LogSleuth Analysis Report\n' + '='.repeat(40) + '\n\n' + lines.join('\n\n'), 'logsleuth-report.txt', 'text/plain');
+}
+function download(content, filename, mime){
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([content], {type:mime}));
+  a.download = filename;
+  a.click();
+}
+
+// ── Progress ──
+function showProgress(show){ document.getElementById('progressWrap').classList.toggle('show', show); }
+function setProgress(pct, label){
+  document.getElementById('progressFill').style.width = pct + '%';
+  document.getElementById('progressPct').textContent = pct + '%';
+  document.getElementById('progressLabel').textContent = label;
+}
+
+// ── Reset ──
+function resetResults(){
+  allIssues = []; filteredIssues = [];
+  document.getElementById('statsBox').classList.remove('show');
+  document.getElementById('statsEmpty').style.display = '';
+  document.getElementById('summaryBar').classList.remove('show');
+  document.getElementById('results').innerHTML = '';
+  document.getElementById('resetBtn').style.display = 'none';
+  document.getElementById('searchInput').value = '';
+  document.getElementById('toolbarInfo').textContent = 'File loaded';
+  colSortKey = 'line'; colSortDir = 'asc';
+  var allBtn = document.querySelector('.fbtn[data-filter="ALL"]');
+  if(allBtn) allBtn.classList.add('active');
+  document.querySelectorAll('.fbtn:not([data-filter="ALL"])').forEach(function(b){ b.classList.remove('active'); });
+  activeFilter = 'ALL';
+}
+
+function resetAll(){
+  storedLines = null; logLines = 0;
+  resetResults();
+  fileInput.value = '';
+  document.getElementById('fileInfoBox').classList.remove('show');
+  document.getElementById('analyzeBtn').disabled = true;
+  document.getElementById('toolbarInfo').textContent = 'No file loaded';
+  var wm = document.getElementById('welcomeMsg');
+  wm.style.display = '';
+  wm.innerHTML = '<div class="big-icon">\u25DB</div><h2>NO FILE LOADED</h2><p>Drop a log file onto the sidebar or click to browse.<br>Works completely offline \u2014 no internet, no AI, no API keys.</p>';
+}
+
+// ── Helpers ──
+function fmtSize(b){
+  if(b < 1024) return b + ' B';
+  if(b < 1048576) return (b/1024).toFixed(1) + ' KB';
+  return (b/1048576).toFixed(2) + ' MB';
+}
+function esc(s){
+  return String(s||'').replace(/&/g,'&amp;').replace(/\x3C/g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+</script>
+</body>
+</html>
